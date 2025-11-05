@@ -20,7 +20,7 @@ def get_Redshift_connection(autocommit=True):
     max_tries=5
 )
 def call_api(url):
-    return requests.get(url, timeout=5)
+    return requests.get(url, timeout=30)
 
 # 실패 시, 추가로 최대 3회 재시도 -> 즉, 최대 4회 실행
 @task(retries=3, retry_delay=timedelta(seconds=10))
