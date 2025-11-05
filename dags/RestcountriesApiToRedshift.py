@@ -2,8 +2,9 @@ from airflow import DAG
 from airflow.decorators import task
 from airflow.providers.postgres.hooks.postgres import PostgresHook
 
-from datetime import datetime
+from datetime import datetime, timedelta
 import requests
+import backoff
 import logging
 
 def get_Redshift_connection(autocommit=True):
@@ -12,11 +13,21 @@ def get_Redshift_connection(autocommit=True):
     conn.autocommit = autocommit
     return conn.cursor()
 
-@task
+# 호출될 때 마다 최대 5회
+@backoff.on_exception(
+    backoff.expo,
+    (requests.exceptions.Timeout, requests.exceptions.ConnectionError),
+    max_tries=5
+)
+def call_api(url):
+    return requests.get(url, timeout=5)
+
+# 실패 시, 추가로 최대 3회 재시도 -> 즉, 최대 4회 실행
+@task(retries=3, retry_delay=timedelta(seconds=10))
 def extract(url):
     logging.info(datetime.utcnow())
     logging.info('*****[ EXTRACT ] *****')
-    response = requests.get(url)
+    response = call_api(url)
     return response
 
 @task
@@ -64,4 +75,5 @@ with DAG(
 ) as dag:
     
     res = extract(URL)
-    load("jungeun121", "rest_countries_info", res)
+    proceseed_info = get_essential_info(res)
+    load("jungeun121", "rest_countries_info", proceseed_info)
